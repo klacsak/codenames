@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fedőnevek – Tantermi Kivetítő</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      font-family: 'Inter', sans-serif;
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Kártya animációk */
+    .word-card {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .word-card:hover:not(.revealed) {
+      transform: translateY(-2px) scale(1.01);
+      box-shadow: 0 10px 20px -6px rgba(0, 0, 0, 0.35);
+    }
+
+    .word-card:active:not(.revealed) {
+      transform: scale(0.98);
+    }
+
+    /* Kémfőnök nézet keret jelzései (nem felfedett kártyákon) */
+    .spymaster-red {
+      background-color: #fee2e2 !important;
+      border-color: #dc2626 !important;
+      color: #991b1b !important;
+      box-shadow: inset 0 0 0 3px rgba(220, 38, 38, 0.25);
+    }
+    .spymaster-blue {
+      background-color: #dbeafe !important;
+      border-color: #2563eb !important;
+      color: #1e3a8a !important;
+      box-shadow: inset 0 0 0 3px rgba(37, 99, 235, 0.25);
+    }
+    .spymaster-neutral {
+      background-color: #f3f4f6 !important;
+      border-color: #9ca3af !important;
+      color: #374151 !important;
+    }
+    .spymaster-assassin {
+      background-color: #1f2937 !important;
+      border-color: #000000 !important;
+      color: #f9fafb !important;
+      box-shadow: inset 0 0 0 3px rgba(239, 68, 68, 0.55);
+    }
+
+    /* Felfedett kártyák stílusa (magas kontraszt kivetítőre) */
+    .revealed-red {
+      background: linear-gradient(145deg, #dc2626, #991b1b) !important;
+      border-color: #7f1d1d !important;
+      color: #ffffff !important;
+    }
+    .revealed-blue {
+      background: linear-gradient(145deg, #2563eb, #1e40af) !important;
+      border-color: #1e3a8a !important;
+      color: #ffffff !important;
+    }
+    .revealed-neutral {
+      background: linear-gradient(145deg, #d6cfc2, #bfb5a3) !important;
+      border-color: #9c917e !important;
+      color: #3f3a32 !important;
+    }
+    .revealed-assassin {
+      background: linear-gradient(145deg, #18181b, #09090b) !important;
+      border-color: #ef4444 !important;
+      color: #ffffff !important;
+      box-shadow: 0 0 22px rgba(239, 68, 68, 0.45);
+    }
+
+    /* Időzítő villogás az utolsó 10 másodpercben */
+    @keyframes pulse-urgent {
+      0%, 100% { transform: scale(1); background-color: #dc2626; }
+      50% { transform: scale(1.04); background-color: #ef4444; }
+    }
+    .timer-urgent {
+      animation: pulse-urgent 0.9s infinite;
+      color: #ffffff !important;
+    }
+
+    /* Győzelmi sáv finom megjelenése */
+    @keyframes slide-down {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-slide-down {
+      animation: slide-down 0.3s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-screen w-screen flex flex-col">
+
+  <!-- FELSŐ VEZÉRLŐPULT (Eredményjelző, Körváltó, Időzítő, Kémfőnök mód) -->
+  <header class="w-full px-3 sm:px-5 py-2.5 bg-slate-950/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-lg z-20">
+    
+    <!-- Bal: Logó + Eredményjelző -->
+    <div class="flex items-center gap-2 sm:gap-4">
+      <div class="hidden xl:flex items-center gap-2 pr-2 border-r border-slate-700">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 font-black text-lg shadow">F</div>
+        <div class="leading-tight">
+          <div class="text-sm font-black tracking-wider text-white uppercase">Fedőnevek</div>
+          <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Tantermi mód</div>
+        </div>
+      </div>
+
+      <!-- Piros csapat számláló -->
+      <div id="scoreRedBox" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-red-600/20 border-2 border-red-500/60 transition-all">
+        <span class="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)]"></span>
+        <span class="text-xs sm:text-sm font-bold uppercase tracking-wide text-red-200">Piros</span>
+        <span id="scoreRed" class="text-xl sm:text-2xl font-black text-white leading-none min-w-[1.2ch] text-center">9</span>
+      </div>
+
+      <!-- Aktuális kör jelző -->
+      <button id="endTurnBtn" onclick="switchTurn()" title="Kör befejezése és csapat váltás" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-bold text-slate-100 transition cursor-pointer shadow">
+        <span id="turnIndicatorDot" class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+        <span id="turnText">Piros következik</span>
+        <svg class="w-4 h-4 text-slate-300 ml-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 17l5-5m0 0l-5-5m5 5H9m-5 0H3"/></svg>
+      </button>
+
+      <!-- Kék csapat számláló -->
+      <div id="scoreBlueBox" class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-600/20 border-2 border-blue-500/40 transition-all">
+        <span class="w-3 h-3 rounded-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]"></span>
+        <span class="text-xs sm:text-sm font-bold uppercase tracking-wide text-blue-200">Kék</span>
+        <span id="scoreBlue" class="text-xl sm:text-2xl font-black text-white leading-none min-w-[1.2ch] text-center">8</span>
+      </div>
+    </div>
+
+    <!-- Közép: Opcionális Időzítő -->
+    <div class="flex items-center gap-1.5 bg-slate-900 border border-slate-700 rounded-xl p-1">
+      <div id="timerDisplay" class="px-2.5 py-1 rounded-lg text-sm sm:text-base font-black tabular-nums text-amber-300 min-w-[58px] text-center bg-slate-950/70">
+        01:30
+      </div>
+      <button id="timerToggleBtn" onclick="toggleTimer()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition cursor-pointer" title="Időzítő indítása / szüneteltetése">
+        <svg id="timerIconPlay" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        <svg id="timerIconPause" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+      </button>
+      <button onclick="cycleTimerDuration()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 transition cursor-pointer" title="Időtartam váltása (60 / 90 / 120 mp)">
+        <span id="timerPresetLabel">90mp</span>
+      </button>
+      <button onclick="resetTimer()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer" title="Időzítő visszaállítása">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+      </button>
+    </div>
+
+    <!-- Jobb: Vezérlő gombok (Visszavonás, Kémfőnök nézet, Külön ablak, Új játék) -->
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button id="undoBtn" onclick="undoLastMove()" disabled class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-xs sm:text-sm font-bold text-slate-200 transition cursor-pointer" title="Utolsó kattintás visszavonása">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"/></svg>
+        <span class="hidden sm:inline">Visszavonás</span>
+      </button>
+
+      <button id="spymasterToggleBtn" onclick="toggleSpymasterView()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/60 text-xs sm:text-sm font-bold text-amber-300 transition cursor-pointer" title="Összes kártya színének mutatása / elrejtése">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+        <span id="spymasterBtnText">Kémfőnök nézet</span>
+      </button>
+
+      <button onclick="openKeycardWindow()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs sm:text-sm font-bold text-slate-200 transition cursor-pointer" title="Külön ablakos kulcskártya megnyitása másik kijelzőre / ablakba">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+        <span class="hidden md:inline">Kulcskártya ablak</span>
+      </button>
+
+      <button onclick="startNewGame()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/50 text-xs sm:text-sm font-extrabold text-white transition cursor-pointer shadow">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+        <span>Új játék</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- JÁTÉK VÉGE / GYŐZELMI SÁV (alapesetben rejtett) -->
+  <div id="gameOverBanner" class="hidden w-full px-4 py-2.5 text-center font-black text-base sm:text-lg tracking-wide flex flex-wrap items-center justify-center gap-3 shadow-lg z-10 animate-slide-down">
+    <span id="gameOverMessage">A Piros csapat nyert!</span>
+    <button onclick="revealAllCards()" class="px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-xs sm:text-sm font-bold border border-white/40 transition cursor-pointer">
+      Összes kártya felfedése
+    </button>
+    <button onclick="startNewGame()" class="px-3 py-1 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs sm:text-sm font-extrabold transition cursor-pointer shadow">
+      Új játék indítása
+    </button>
+  </div>
+
+  <!-- FŐ JÁTÉKTÁBLA (5×5-ös rács, görgetés nélkül kitölti a rendelkezésre álló helyet) -->
+  <main class="flex-1 w-full p-2.5 sm:p-4 lg:p-5 flex items-center justify-center overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950">
+    <div id="board" class="w-full h-full max-w-[1600px] grid grid-cols-5 grid-rows-5 gap-2 sm:gap-3 lg:gap-3.5">
+      <!-- A 25 kártya JavaScriptből generálódik ide -->
+    </div>
+  </main>
+
+  <!-- Értesítés (toast) üzenetekhez alert() helyett -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-100 text-sm font-bold shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50">
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GAZDAG MAGYAR SZÓKÉSZLET (160+ osztályterembe illő főnév)
+    // =========================================================================
+    const WORD_BANK = [
+      "ALMA", "ÁGY", "ÁRNYÉK", "BAB", "BAGOLY", "BAJNOK", "BÁLNA", "BANK", "BARLANG", "BÉKA",
+      "BÉKE", "BÍRÓ", "BÓLYA", "BOMBA", "BŐR", "BRIGÁD", "BUKÓSISAK", "BÚZAMEZŐ", "CÉL", "CIGÁNYKÚP",
+      "CIKLÁMEN", "CÍMER", "CIPŐ", "CIRKUSZ", "CSAPAT", "CSATA", "CSIGA", "CSILLAG", "CSÓK", "CSOKOLÁDÉ",
+      "CSÓNAK", "CSÚCS", "DÁMA", "DARÁZS", "DÉMON", "DIADAL", "DINO", "DOBOZ", "DOKTOR", "DOMB",
+      "DRÁMA", "DUGÓ", "ÉBREDÉS", "EGÉR", "ÉG", "EGYETEM", "ÉJSZAKA", "ELEFÁNT", "ÉLET", "EMBER",
+      "ÉPÜLET", "ERDŐ", "ERŐD", "ESŐ", "EST", "FAGYLALT", "FAL", "FARKAS", "FELHŐ", "FÉNY",
+      "FÉRFI", "FESTŐ", "FÉSZ", "FIÓK", "FOK", "FOLD", "FOLYÓ", "FORRÁS", "FÖLD", "FŰ",
+      "FÜL", "FÜST", "GALAMB", "GÉP", "GÉPÁGYÚ", "GERINC", "GOLYÓ", "GOMB", "GOMBA", "GYÁR",
+      "GYÉMÁNT", "GYERMEK", "GYŐZELEM", "GYŰRŰ", "HAD", "HÁGÓ", "HAJÓ", "HAL", "HANG", "HANGYA",
+      "HARANG", "HÁRFA", "HARCOS", "HÁZ", "HEGY", "HEGEDŰ", "HÍD", "HIGANY", "HINTÓ", "HIRDETŐ",
+      "HÓ", "HÓD", "HOLD", "HOMOK", "HONVÉD", "HORGONY", "HŐS", "HŰTŐ", "IDŐ", "ISKOLA",
+      "ISZAP", "ÍZ", "JÁTÉK", "JEGY", "JEL", "JÉG", "JÓSLAT", "JÖVŐ", "JUH", "KACSÁK",
+      "KAD", "KAKAS", "KALAP", "KALÓZ", "KAMERA", "KANGURU", "KAPU", "KARD", "KÁRTYA", "KASTÉLY",
+      "KÁVÉ", "KEDV", "KÉK", "KÉM", "KÉMÉNY", "KENGURU", "KÉP", "KERÉK", "KERT", "KESZTYŰ",
+      "KÉZ", "KÍGYÓ", "KINCSEK", "KIRÁLY", "KIRÁLYNŐ", "KISZOLGÁLÓ", "KOCSI", "KOCKA", "KÖD", "KÖNYV",
+      "KŐ", "KÖR", "KÖTÉL", "KRÉTA", "KÚT", "KUTYA", "LÁB", "LÁDA", "LÁMPA", "LÁNG",
+      "LÁZ", "LEÁNY", "LÉPCSŐ", "LEVÉL", "LÓ", "LOVAG", "LUK", "LYUK", "MACSKA", "MADÁR",
+      "MAG", "MAJOM", "MALOM", "MÁRKA", "MASZK", "MEDVE", "MÉH", "MÉREG", "MÉRLEG", "MESE",
+      "MESEMONDÓ", "MEZŐ", "MINTÁK", "MOZI", "MÚZEUM", "NAP", "NÁTHA", "NÉGYZET", "NÉP", "NŐ",
+      "NYÁR", "NYELV", "NYÚL", "OLLÓ", "OLTÁR", "OROSZLÁN", "ORSZÁG", "ÓRA", "ŐR", "ŐSZ",
+      "PÁLMA", "PÁLYA", "PÁPA", "PAPÍR", "PARK", "PART", "PATAK", "PÁVA", "PECSÉT", "PÉNZ",
+      "PERC", "PIAC", "PÍR", "PÓK", "POLC", "PONTSZÁM", "POR", "POSTA", "PULT", "RÁK",
+      "RÁDIÓ", "RAJZ", "RAKÉTA", "RENDŐR", "REPÜLŐ", "RÉSZ", "RÉV", "RÓKA", "RÓZSA", "RUHA",
+      "SÁR", "SÁRKÁNY", "SÁTOR", "SÉF", "SEPRŰ", "SÍ", "SÍP", "SÍR", "SÓ", "SÓLYOM",
+      "SÖR", "SUGÁR", "SÚLY", "SZÁJ", "SZÁM", "SZÁRNY", "SZÉK", "SZÉL", "SZEM", "SZEMÜVEG",
+      "SZIGET", "SZÍV", "SZÍNHÁZ", "SZOBOR", "SZÓ", "SZÖNYEG", "SZŰZ", "TÁBLA", "TÁBOR", "TAKARÓ",
+      "TÁNC", "TÁNYÉR", "TÁSKA", "TÁVCSŐ", "TEA", "TEHÉN", "TEKERCS", "TÉL", "TEMPLOM", "TENGER",
+      "TENYÉR", "TÉR", "TÉRKÉP", "TŰ", "TŰZ", "TÜKÖR", "UDVAR", "ÚJ", "ÚT", "ÜVEG",
+      "ÜZENET", "VAD", "VÁD", "VÁLTOZÁS", "VÁR", "VAS", "VÁSÁR", "VÁROS", "VÉR", "VERS",
+      "VESZÉLY", "VÍZ", "VIHAR", "VILÁG", "VIRÁG", "VONAT", "ZÁR", "ZÁSzló", "ZENE", "ZSEB"
+    ];
+
+    // =========================================================================
+    // 2. JÁTÉKÁLLAPOT
+    // =========================================================================
+    let cards = []; // { word, role: 'red'|'blue'|'neutral'|'assassin', revealed: boolean }
+    let historyStack = []; // Visszavonáshoz
+    let startingTeam = 'red';
+    let currentTurn = 'red';
+    let spymasterView = false;
+    let gameOver = false;
+    let winner = null;
+    let keycardPopup = null;
+
+    // Időzítő állapot
+    const TIMER_PRESETS = [60, 90, 120];
+    let timerPresetIndex = 1; // alapból 90 mp
+    let timerRemaining = TIMER_PRESETS[timerPresetIndex];
+    let timerInterval = null;
+    let timerRunning = false;
+
+    // =========================================================================
+    // 3. SEGÉDFÜGGVÉNYEK
+    // =========================================================================
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      toast.classList.add('opacity-100');
+      clearTimeout(toast._timeout);
+      toast._timeout = setTimeout(() => {
+        toast.classList.remove('opacity-100');
+        toast.classList.add('opacity-0');
+      }, 2200);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    // Ikonok a kártyákhoz (színvakbarát és jól látható kivetítőn)
+    function getRoleIcon(role) {
+      if (role === 'red') {
+        return `<svg class="w-5 h-5 sm:w-6 sm:h-6 opacity-90" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L4 7v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V7l-8-5z"/></svg>`;
+      }
+      if (role === 'blue') {
+        return `<svg class="w-5 h-5 sm:w-6 sm:h-6 opacity-90" fill="currentColor" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>`;
+      }
+      if (role === 'assassin') {
+        return `<svg class="w-6 h-6 sm:w-7 sm:h-7 text-red-500" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>`;
+      }
+      return `<svg class="w-5 h-5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 12H6"/></svg>`;
+    }
+
+    // =========================================================================
+    // 4. JÁTÉK INICIALIZÁLÁSA
+    // =========================================================================
+    function startNewGame() {
+      // Véletlenszerű kezdő csapat
+      startingTeam = Math.random() < 0.5 ? 'red' : 'blue';
+      currentTurn = startingTeam;
+      spymasterView = false;
+      gameOver = false;
+      winner = null;
+      historyStack = [];
+
+      // 25 egyedi magyar szó kiválasztása
+      const uniqueWords = Array.from(new Set(WORD_BANK.map(w => w.toUpperCase())));
+      const selectedWords = shuffleArray(uniqueWords).slice(0, 25);
+
+      // Szerepek: kezdő 9, másik 8, semleges 7, bérgyilkos 1
+      const roles = [
+        ...Array(startingTeam === 'red' ? 9 : 8).fill('red'),
+        ...Array(startingTeam === 'blue' ? 9 : 8).fill('blue'),
+        ...Array(7).fill('neutral'),
+        'assassin'
+      ];
+      const shuffledRoles = shuffleArray(roles);
+
+      cards = selectedWords.map((word, index) => ({
+        word,
+        role: shuffledRoles[index],
+        revealed: false
+      }));
+
+      // UI frissítése
+      document.getElementById('gameOverBanner').classList.add('hidden');
+      updateSpymasterButtonUI();
+      resetTimer();
+      renderBoard();
+      updateScoreAndTurnUI();
+      updateKeycardPopupIfOpen();
+      showToast(`Új játék indult! A ${startingTeam === 'red' ? 'Piros' : 'Kék'} csapat kezd (9 kártya).`);
+    }
+
+    // =========================================================================
+    // 5. RENDERELÉS
+    // =========================================================================
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+
+      cards.forEach((card, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => onCardClick(index);
+
+        let classes = 'word-card relative w-full h-full rounded-xl sm:rounded-2xl border-2 flex flex-col items-center justify-center p-1.5 sm:p-2 text-center cursor-pointer shadow-md overflow-hidden ';
+
+        if (card.revealed) {
+          classes += `revealed revealed-${card.role}`;
+        } else if (spymasterView) {
+          classes += `spymaster-${card.role}`;
+        } else {
+          // Alap, nem felfedett kártya – világos, nagy kontrasztú krém/fehér
+          classes += 'bg-[#faf7f2] border-[#d6cfc2] text-slate-900 hover:border-amber-400';
+        }
+
+        btn.className = classes;
+
+        // Szó + szerep ikon
+        const roleLabelMap = {
+          red: 'PIROS ÜGYNÖK',
+          blue: 'KÉK ÜGYNÖK',
+          neutral: 'SEMLEGES',
+          assassin: 'BÉRGYILKOS'
+        };
+
+        let innerHTML = '';
+
+        if (card.revealed) {
+          innerHTML = `
+            <div class="mb-0.5 sm:mb-1">${getRoleIcon(card.role)}</div>
+            <div class="text-sm sm:text-lg lg:text-2xl xl:text-[1.65rem] font-black tracking-wide leading-tight break-words line-clamp-2 opacity-95">${card.word}</div>
+            <div class="hidden sm:block text-[10px] font-bold tracking-widest uppercase opacity-75 mt-0.5">${roleLabelMap[card.role]}</div>
+          `;
+        } else {
+          const spyBadge = spymasterView
+            ? `<div class="absolute top-1.5 right-1.5">${getRoleIcon(card.role)}</div>`
+            : '';
+          innerHTML = `
+            ${spyBadge}
+            <div class="text-sm sm:text-lg lg:text-2xl xl:text-[1.7rem] font-black tracking-wide leading-tight break-words px-1">${card.word}</div>
+          `;
+        }
+
+        btn.innerHTML = innerHTML;
+        boardEl.appendChild(btn);
+      });
+    }
+
+    function updateScoreAndTurnUI() {
+      const redLeft = cards.filter(c => c.role === 'red' && !c.revealed).length;
+      const blueLeft = cards.filter(c => c.role === 'blue' && !c.revealed).length;
+
+      document.getElementById('scoreRed').textContent = redLeft;
+      document.getElementById('scoreBlue').textContent = blueLeft;
+
+      // Aktív csapat kiemelése
+      const redBox = document.getElementById('scoreRedBox');
+      const blueBox = document.getElementById('scoreBlueBox');
+      const turnDot = document.getElementById('turnIndicatorDot');
+      const turnText = document.getElementById('turnText');
+
+      if (currentTurn === 'red') {
+        redBox.classList.add('ring-2', 'ring-red-400', 'bg-red-600/35');
+        blueBox.classList.remove('ring-2', 'ring-blue-400', 'bg-blue-600/35');
+        turnDot.className = 'w-2.5 h-2.5 rounded-full bg-red-500';
+        turnText.textContent = 'Piros következik';
+      } else {
+        blueBox.classList.add('ring-2', 'ring-blue-400', 'bg-blue-600/35');
+        redBox.classList.remove('ring-2', 'ring-red-400', 'bg-red-600/35');
+        turnDot.className = 'w-2.5 h-2.5 rounded-full bg-blue-500';
+        turnText.textContent = 'Kék következik';
+      }
+
+      document.getElementById('undoBtn').disabled = historyStack.length === 0;
+    }
+
+    function updateSpymasterButtonUI() {
+      const btn = document.getElementById('spymasterToggleBtn');
+      const text = document.getElementById('spymasterBtnText');
+      if (spymasterView) {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 border border-amber-300 text-xs sm:text-sm font-black text-slate-950 transition cursor-pointer shadow-lg';
+        text.textContent = 'Kémfőnök nézet: BE';
+      } else {
+        btn.className = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/60 text-xs sm:text-sm font-bold text-amber-300 transition cursor-pointer';
+        text.textContent = 'Kémfőnök nézet';
+      }
+    }
+
+    // =========================================================================
+    // 6. JÁTÉKMENET LOGIKA
+    // =========================================================================
+    function onCardClick(index) {
+      if (gameOver) return;
+      const card = cards[index];
+      if (card.revealed) return;
+
+      // Állapot mentése visszavonáshoz
+      historyStack.push({
+        index,
+        previousTurn: currentTurn,
+        previousGameOver: gameOver,
+        previousWinner: winner
+      });
+
+      card.revealed = true;
+
+      // Eredmény ellenőrzése
+      if (card.role === 'assassin') {
+        const losingTeam = currentTurn;
+        winner = losingTeam === 'red' ? 'blue' : 'red';
+        endGame(`Bérgyilkos! A ${winner === 'red' ? 'Piros' : 'Kék'} csapat nyert!`, winner);
+      } else {
+        const redLeft = cards.filter(c => c.role === 'red' && !c.revealed).length;
+        const blueLeft = cards.filter(c => c.role === 'blue' && !c.revealed).length;
+
+        if (redLeft === 0) {
+          winner = 'red';
+          endGame('A Piros csapat megtalálta az összes ügynökét és NYERT!', 'red');
+        } else if (blueLeft === 0) {
+          winner = 'blue';
+          endGame('A Kék csapat megtalálta az összes ügynökét és NYERT!', 'blue');
+        } else if (card.role !== currentTurn) {
+          // Ha semleges vagy ellenséges kártyát találtak -> automatikus körváltás
+          currentTurn = currentTurn === 'red' ? 'blue' : 'red';
+          resetTimer();
+          const roleName = card.role === 'neutral' ? 'Semleges járókelő' : (card.role === 'red' ? 'Piros ügynök' : 'Kék ügynök');
+          showToast(`${roleName}! Kör vége – most a ${currentTurn === 'red' ? 'Piros' : 'Kék'} csapat jön.`);
+        }
+      }
+
+      renderBoard();
+      updateScoreAndTurnUI();
+      updateKeycardPopupIfOpen();
+    }
+
+    function switchTurn() {
+      if (gameOver) return;
+      currentTurn = currentTurn === 'red' ? 'blue' : 'red';
+      resetTimer();
+      updateScoreAndTurnUI();
+      showToast(`Most a ${currentTurn === 'red' ? 'Piros' : 'Kék'} csapat következik!`);
+    }
+
+    function undoLastMove() {
+      if (historyStack.length === 0) return;
+      const last = historyStack.pop();
+      cards[last.index].revealed = false;
+      currentTurn = last.previousTurn;
+      gameOver = last.previousGameOver;
+      winner = last.previousWinner;
+
+      if (!gameOver) {
+        document.getElementById('gameOverBanner').classList.add('hidden');
+      }
+
+      renderBoard();
+      updateScoreAndTurnUI();
+      updateKeycardPopupIfOpen();
+      showToast('Utolsó lépés visszavonva.');
+    }
+
+    function endGame(message, winTeam) {
+      gameOver = true;
+      stopTimer();
+      const banner = document.getElementById('gameOverBanner');
+      const msgEl = document.getElementById('gameOverMessage');
+      msgEl.textContent = message;
+      banner.className = `w-full px-4 py-2.5 text-center font-black text-base sm:text-lg tracking-wide flex flex-wrap items-center justify-center gap-3 shadow-lg z-10 animate-slide-down ${
+        winTeam === 'red' ? 'bg-red-600 text-white' : 'bg-blue-600 text-white'
+      }`;
+      banner.classList.remove('hidden');
+    }
+
+    function revealAllCards() {
+      cards.forEach(c => { c.revealed = true; });
+      renderBoard();
+      updateScoreAndTurnUI();
+      updateKeycardPopupIfOpen();
+    }
+
+    function toggleSpymasterView() {
+      spymasterView = !spymasterView;
+      updateSpymasterButtonUI();
+      renderBoard();
+    }
+
+    // =========================================================================
+    // 7. KÜLÖN ABLAKOS KULCSKÁRTYA (Másik kijelzőre / tanári laptopra)
+    // =========================================================================
+    function openKeycardWindow() {
+      if (keycardPopup && !keycardPopup.closed) {
+        keycardPopup.focus();
+        updateKeycardPopupIfOpen();
+        return;
+      }
+
+      keycardPopup = window.open('', 'CodenamesKeycard', 'width=520,height=560,menubar=no,toolbar=no,location=no,status=no');
+      if (!keycardPopup) {
+        showToast('A böngésző blokkolta a felugró ablakot. Használd a Kémfőnök nézet gombot!');
+        return;
+      }
+
+      updateKeycardPopupIfOpen();
+    }
+
+    function updateKeycardPopupIfOpen() {
+      if (!keycardPopup || keycardPopup.closed) return;
+
+      const colorMap = {
+        red: '#dc2626',
+        blue: '#2563eb',
+        neutral: '#d6cfc2',
+        assassin: '#111827'
+      };
+      const textMap = {
+        red: '#ffffff',
+        blue: '#ffffff',
+        neutral: '#374151',
+        assassin: '#ef4444'
+      };
+
+      const gridHTML = cards.map(c => `
+        <div style="
+          background: ${colorMap[c.role]};
+          color: ${textMap[c.role]};
+          border-radius: 10px;
+          padding: 6px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          font-weight: 800;
+          font-size: 12px;
+          opacity: ${c.revealed ? '0.32' : '1'};
+          border: ${c.role === 'assassin' ? '2px solid #ef4444' : '2px solid rgba(0,0,0,0.12)'};
+          text-decoration: ${c.revealed ? 'line-through' : 'none'};
+          word-break: break-word;
+        ">${c.word}</div>
+      `).join('');
+
+      keycardPopup.document.open();
+      keycardPopup.document.write(`
+        <!DOCTYPE html>
+        <html lang="hu">
+        <head>
+          <meta charset="UTF-8" />
+          <title>Fedőnevek – Kulcskártya</title>
+          <style>
+            * { font-family: system-ui, -apple-system, sans-serif; box-sizing: border-box; }
+            body { margin: 0; padding: 14px; background: #0f172a; color: #f8fafc; height: 100vh; display: flex; flex-direction: column; }
+            .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 800; font-size: 15px; }
+            .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; background: ${startingTeam === 'red' ? '#dc2626' : '#2563eb'}; color: #fff; }
+            .grid { flex: 1; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); gap: 8px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <span>Kémfőnök Kulcskártya</span>
+            <span class="badge">Kezdő: ${startingTeam === 'red' ? 'PIROS (9)' : 'KÉK (9)'}</span>
+          </div>
+          <div class="grid">${gridHTML}</div>
+        </body>
+        </html>
+      `);
+      keycardPopup.document.close();
+    }
+
+    // =========================================================================
+    // 8. IDŐZÍTŐ
+    // =========================================================================
+    function updateTimerUI() {
+      const el = document.getElementById('timerDisplay');
+      el.textContent = formatTime(timerRemaining);
+      if (timerRemaining <= 10 && timerRemaining > 0 && timerRunning) {
+        el.classList.add('timer-urgent');
+      } else {
+        el.classList.remove('timer-urgent');
+      }
+      document.getElementById('timerIconPlay').classList.toggle('hidden', timerRunning);
+      document.getElementById('timerIconPause').classList.toggle('hidden', !timerRunning);
+    }
+
+    function toggleTimer() {
+      if (timerRunning) {
+        stopTimer();
+      } else {
+        if (timerRemaining <= 0) timerRemaining = TIMER_PRESETS[timerPresetIndex];
+        timerRunning = true;
+        timerInterval = setInterval(() => {
+          timerRemaining--;
+          if (timerRemaining <= 0) {
+            timerRemaining = 0;
+            stopTimer();
+            showToast('Lejárt az idő! Kör vége.');
+          }
+          updateTimerUI();
+        }, 1000);
+      }
+      updateTimerUI();
+    }
+
+    function stopTimer() {
+      timerRunning = false;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      updateTimerUI();
+    }
+
+    function resetTimer() {
+      stopTimer();
+      timerRemaining = TIMER_PRESETS[timerPresetIndex];
+      updateTimerUI();
+    }
+
+    function cycleTimerDuration() {
+      timerPresetIndex = (timerPresetIndex + 1) % TIMER_PRESETS.length;
+      const preset = TIMER_PRESETS[timerPresetIndex];
+      document.getElementById('timerPresetLabel').textContent = `${preset}mp`;
+      resetTimer();
+    }
+
+    // Indítás betöltéskor
+    window.onload = () => {
+      startNewGame();
+    };
+  </script>
+</body>
+</html>
